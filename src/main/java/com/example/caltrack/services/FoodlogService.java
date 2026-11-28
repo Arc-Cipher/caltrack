@@ -168,10 +168,10 @@ public class FoodlogService {
         return fetchAndSaveFromUsda(dto.getFoodName());
     }
 
-    // Direct USDA lookup by FDC ID
+    // Direct USDA lookup by FDC ID fallback
     private FoodItemEntity fetchAndSaveByFdcId(Long fdcId) {
         UsdaSearchResponse response = restClient.get()
-                .uri(apiUrl + "?query={query}&pageSize=1&api_key={apiKey}", fdcId.toString(), apiKey)
+                .uri(apiUrl + "?query={query}&pageSize=10&api_key={apiKey}", fdcId.toString(), apiKey)
                 .retrieve()
                 .body(UsdaSearchResponse.class);
 
@@ -179,16 +179,13 @@ public class FoodlogService {
             throw new ResourceNotFoundException("Food item not found on USDA with FDC ID: " + fdcId);
         }
 
-        UsdaSearchResponse.UsdaFoodItem usdaItem = response.foods().get(0);
+        // Match exact FDC ID if possible, otherwise fallback to top result
+        UsdaSearchResponse.UsdaFoodItem usdaItem = response.foods().stream()
+                .filter(item -> fdcId.equals(item.fdcId()))
+                .findFirst()
+                .orElse(response.foods().get(0));
 
-        FoodItemEntity newItem = new FoodItemEntity();
-        newItem.setFdcId(usdaItem.fdcId());
-        newItem.setName(usdaItem.description());
-        newItem.setCalories(usdaItem.getCalories());
-        newItem.setProteinGrams(usdaItem.getProtein());
-        newItem.setCarbsGrams(usdaItem.getCarbs());
-        newItem.setFatGrams(usdaItem.getFat());
-
+        FoodItemEntity newItem = toFoodItemEntity(usdaItem);
         return foodItemRepository.save(newItem);
     }
 
@@ -204,15 +201,7 @@ public class FoodlogService {
         }
 
         UsdaSearchResponse.UsdaFoodItem usdaItem = response.foods().get(0);
-
-        FoodItemEntity newItem = new FoodItemEntity();
-        newItem.setFdcId(usdaItem.fdcId());
-        newItem.setName(usdaItem.description());
-        newItem.setCalories(usdaItem.getNutrientValue("Energy"));
-        newItem.setProteinGrams(usdaItem.getNutrientValue("Protein"));
-        newItem.setCarbsGrams(usdaItem.getNutrientValue("Carbohydrate, by difference"));
-        newItem.setFatGrams(usdaItem.getNutrientValue("Total lipid (fat)"));
-
+        FoodItemEntity newItem = toFoodItemEntity(usdaItem);
         return foodItemRepository.save(newItem);
     }
 
@@ -258,14 +247,7 @@ public class FoodlogService {
 
         if (!localResults.isEmpty()) {
             return localResults.stream()
-                    .map(item -> FoodSearchDto.builder()
-                            .fdcId(item.getFdcId())
-                            .name(item.getName())
-                            .calories(item.getCalories())
-                            .proteinGrams(item.getProteinGrams())
-                            .carbsGrams(item.getCarbsGrams())
-                            .fatGrams(item.getFatGrams())
-                            .build())
+                    .map(this::mapToSearchDto)
                     .toList();
         }
 
@@ -274,25 +256,48 @@ public class FoodlogService {
                 .retrieve()
                 .body(UsdaSearchResponse.class);
 
-        if (response == null || response.foods() == null) {
+        if (response == null || response.foods() == null || response.foods().isEmpty()) {
             return List.of();
         }
 
-        return response.foods().stream()
-                .map(item -> FoodSearchDto.builder()
-                        .fdcId(item.fdcId())
-                        .name(item.description())
-                        .calories(item.getCalories())
-                        .proteinGrams(item.getProtein())
-                        .carbsGrams(item.getCarbs())
-                        .fatGrams(item.getFat())
-                        .build())
+        // Write-through cache: persist USDA search results locally so subsequent logs/searches hit DB directly
+        List<FoodItemEntity> entitiesToSave = response.foods().stream()
+                .filter(item -> item.fdcId() != null)
+                .map(this::toFoodItemEntity)
+                .toList();
+
+        List<FoodItemEntity> savedEntities = foodItemRepository.saveAll(entitiesToSave);
+
+        return savedEntities.stream()
+                .map(this::mapToSearchDto)
                 .toList();
     }
 
     // ------------------------------------------------------------------
-    // Mapping
+    // Mapping & Helpers
     // ------------------------------------------------------------------
+
+    private FoodItemEntity toFoodItemEntity(UsdaSearchResponse.UsdaFoodItem usdaItem) {
+        FoodItemEntity entity = new FoodItemEntity();
+        entity.setFdcId(usdaItem.fdcId());
+        entity.setName(usdaItem.description() != null ? usdaItem.description() : "Unknown");
+        entity.setCalories(usdaItem.getCalories());
+        entity.setProteinGrams(usdaItem.getProtein());
+        entity.setCarbsGrams(usdaItem.getCarbs());
+        entity.setFatGrams(usdaItem.getFat());
+        return entity;
+    }
+
+    private FoodSearchDto mapToSearchDto(FoodItemEntity item) {
+        return FoodSearchDto.builder()
+                .fdcId(item.getFdcId())
+                .name(item.getName())
+                .calories(item.getCalories())
+                .proteinGrams(item.getProteinGrams())
+                .carbsGrams(item.getCarbsGrams())
+                .fatGrams(item.getFatGrams())
+                .build();
+    }
 
     private foodlogresponsedto mapToDto(FoodLogEntity log) {
         foodlogresponsedto dto = new foodlogresponsedto();
