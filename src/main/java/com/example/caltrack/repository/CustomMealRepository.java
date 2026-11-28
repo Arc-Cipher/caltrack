@@ -13,4 +13,6 @@ public interface CustomMealRepository extends JpaRepository<CustomMealsEntity, L
     List<CustomMealsEntity> findByUserUsername(String username);
 
     Optional<CustomMealsEntity> findByIdAndUserUsername(Long id, String username);
+
+    void deleteByUserUsername(String username);
 }

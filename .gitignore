@@ -4,6 +4,12 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+### Environment & Secrets ###
+.env
+.env.*
+!.env.example
+*.env
+
 ### STS ###
 .apt_generated
 .classpath
@@ -31,4 +37,3 @@ build/
 
 ### VS Code ###
 .vscode/
-/src/main/resources/application.properties

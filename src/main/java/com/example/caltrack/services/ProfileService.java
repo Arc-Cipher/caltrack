@@ -5,9 +5,9 @@ import com.example.caltrack.dto.ProfileUpdateDto;
 import com.example.caltrack.entity.ActivityLevel;
 import com.example.caltrack.entity.GenderType;
 import com.example.caltrack.entity.ProfileEntity;
-import com.example.caltrack.entity.UserEntity;
 import com.example.caltrack.exception.ResourceNotFoundException;
 import com.example.caltrack.exception.UserNotFoundException;
+import com.example.caltrack.repository.CustomMealRepository;
 import com.example.caltrack.repository.FoodlogRepository;
 import com.example.caltrack.repository.ProfileRepository;
 import com.example.caltrack.repository.UserRepository;
@@ -22,6 +22,7 @@ public class ProfileService {
     private final UserRepository userRepository;
     private final FoodlogRepository foodlogRepository;
     private final ProfileRepository profileRepository;
+    private final CustomMealRepository customMealRepository;
 
     public ProfileResponseDto getProfile(String username) {
         ProfileEntity profile = profileRepository.findById(username)
@@ -109,6 +110,9 @@ public class ProfileService {
 
         // Deletes all food logs in a single SQL query
         foodlogRepository.deleteByUserUsername(username);
+
+        // Deletes all custom meals belonging to the user
+        customMealRepository.deleteByUserUsername(username);
 
         // Deletes user and cascades automatically to ProfileEntity
         userRepository.deleteById(username);
