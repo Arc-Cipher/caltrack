@@ -10,6 +10,7 @@ import com.example.caltrack.exception.UserAlreadyExistsException;
 import com.example.caltrack.repository.UserRepository;
 import com.example.caltrack.security.JwtService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -18,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -26,6 +28,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final PasswordEncoder passwordEncoder;
+    private final StringRedisTemplate stringRedisTemplate;
 
     public showuserDto registerUser(registeruserDto dto) {
         if (userRepository.existsById(dto.getUsername())) {
@@ -50,5 +53,20 @@ public class AuthService {
 
         String jwtToken=jwtService.generateJwtToken((UserDetails) Objects.requireNonNull(authentication.getPrincipal()));
         return new loginResponseDto(jwtToken);
+    }
+
+    public void logout(String authHeader) {
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return;
+        }
+        String token = authHeader.substring(7);
+        try {
+            long remainingMs = jwtService.getRemainingExpirationMs(token);
+            if (remainingMs > 0) {
+                stringRedisTemplate.opsForValue().set("blacklist:" + token, "revoked", remainingMs, TimeUnit.MILLISECONDS);
+            }
+        } catch (Exception ignored) {
+            // If token is already invalid/expired, nothing to blacklist
+        }
     }
 }

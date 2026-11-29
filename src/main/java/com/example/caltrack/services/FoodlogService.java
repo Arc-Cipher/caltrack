@@ -16,6 +16,8 @@ import com.example.caltrack.repository.ProfileRepository;
 import com.example.caltrack.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
@@ -56,6 +58,7 @@ public class FoodlogService {
     // Daily summary
     // ------------------------------------------------------------------
 
+    @Cacheable(value = "dailySummary", key = "#username + ':' + #date")
     @Transactional
     public DailySummaryDto getDailySummary(String username, LocalDate date) {
         LocalDateTime startOfDay = date.atStartOfDay();
@@ -98,6 +101,7 @@ public class FoodlogService {
     // Create food log (catalog OR custom meal)
     // ------------------------------------------------------------------
 
+    @CacheEvict(value = "dailySummary", allEntries = true)
     @Transactional
     public foodlogresponsedto createFoodLog(createfoodlogdto dto, String username) {
         UserEntity user = userRepository.findById(username)
@@ -224,6 +228,7 @@ public class FoodlogService {
                 .toList();
     }
 
+    @CacheEvict(value = "dailySummary", allEntries = true)
     @Transactional
     public foodlogresponsedto deleteuserlog(String username, Long id) {
         FoodLogEntity log = foodlogRepository.findById(id)

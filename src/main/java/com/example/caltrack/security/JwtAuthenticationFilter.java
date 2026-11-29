@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -21,6 +22,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final CustomUserDetailsService userDetailsService;
+    private final StringRedisTemplate stringRedisTemplate;
 
     @Override
     protected void doFilterInternal(
@@ -39,6 +41,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         jwt = authHeader.substring(7);
+
+        // Check if token has been revoked / blacklisted in Redis
+        try {
+            if (Boolean.TRUE.equals(stringRedisTemplate.hasKey("blacklist:" + jwt))) {
+                filterChain.doFilter(request, response);
+                return;
+            }
+        } catch (Exception e) {
+            // In case Redis is temporarily unreachable, log and allow chain or handle gracefully
+        }
+
         try {
             username = jwtService.extractUsername(jwt);
         } catch (Exception e) {

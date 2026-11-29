@@ -12,6 +12,7 @@ import com.example.caltrack.repository.FoodlogRepository;
 import com.example.caltrack.repository.ProfileRepository;
 import com.example.caltrack.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,6 +31,7 @@ public class ProfileService {
         return mapToDto(profile);
     }
 
+    @CacheEvict(value = "dailySummary", allEntries = true)
     @Transactional
     public ProfileResponseDto updateProfilePut(String username, ProfileUpdateDto dto) {
         ProfileEntity profile = profileRepository.findById(username)
@@ -47,6 +49,7 @@ public class ProfileService {
         return mapToDto(profileRepository.save(profile));
     }
 
+    @CacheEvict(value = "dailySummary", allEntries = true)
     @Transactional
     public ProfileResponseDto updateProfilePatch(String username, ProfileUpdateDto dto) {
         ProfileEntity profile = profileRepository.findById(username)
@@ -102,6 +105,7 @@ public class ProfileService {
         }
     }
 
+    @CacheEvict(value = "dailySummary", allEntries = true)
     @Transactional
     public void deleteUser(String username) {
         if (!userRepository.existsById(username)) {
