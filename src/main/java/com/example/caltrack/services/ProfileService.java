@@ -13,6 +13,9 @@ import com.example.caltrack.repository.ProfileRepository;
 import com.example.caltrack.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,13 +28,17 @@ public class ProfileService {
     private final ProfileRepository profileRepository;
     private final CustomMealRepository customMealRepository;
 
+    @Cacheable(value = "userProfile", key = "#username")
     public ProfileResponseDto getProfile(String username) {
         ProfileEntity profile = profileRepository.findById(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Profile not found for user: " + username));
         return mapToDto(profile);
     }
 
-    @CacheEvict(value = "dailySummary", allEntries = true)
+    @Caching(
+            put = { @CachePut(value = "userProfile", key = "#username") },
+            evict = { @CacheEvict(value = "dailySummary", allEntries = true) }
+    )
     @Transactional
     public ProfileResponseDto updateProfilePut(String username, ProfileUpdateDto dto) {
         ProfileEntity profile = profileRepository.findById(username)
@@ -49,7 +56,10 @@ public class ProfileService {
         return mapToDto(profileRepository.save(profile));
     }
 
-    @CacheEvict(value = "dailySummary", allEntries = true)
+    @Caching(
+            put = { @CachePut(value = "userProfile", key = "#username") },
+            evict = { @CacheEvict(value = "dailySummary", allEntries = true) }
+    )
     @Transactional
     public ProfileResponseDto updateProfilePatch(String username, ProfileUpdateDto dto) {
         ProfileEntity profile = profileRepository.findById(username)
@@ -105,7 +115,10 @@ public class ProfileService {
         }
     }
 
-    @CacheEvict(value = "dailySummary", allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(value = "userProfile", key = "#username"),
+            @CacheEvict(value = "dailySummary", allEntries = true)
+    })
     @Transactional
     public void deleteUser(String username) {
         if (!userRepository.existsById(username)) {
