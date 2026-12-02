@@ -140,10 +140,14 @@ public class AuthService {
 
     public loginResponseDto loginUser(loginDto logindto) {
         Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(logindto.getUsername(), logindto.getPassword())
+                new UsernamePasswordAuthenticationToken(
+                        logindto.getIdentifier().trim(),
+                        logindto.getPassword()
+                )
         );
 
-        String jwtToken = jwtService.generateJwtToken((UserDetails) Objects.requireNonNull(authentication.getPrincipal()));
+        UserDetails principal = (UserDetails) Objects.requireNonNull(authentication.getPrincipal());
+        String jwtToken = jwtService.generateJwtToken(principal);
         return new loginResponseDto(jwtToken);
     }
 
