@@ -1,9 +1,6 @@
 package com.example.caltrack.controller;
 
-import com.example.caltrack.dto.loginDto;
-import com.example.caltrack.dto.loginResponseDto;
-import com.example.caltrack.dto.registeruserDto;
-import com.example.caltrack.dto.showuserDto;
+import com.example.caltrack.dto.*;
 import com.example.caltrack.services.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,18 +14,24 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
     private final AuthService authService;
 
-    @PostMapping("/register")
-    public ResponseEntity<showuserDto> register(@Valid @RequestBody registeruserDto registeruserdto){
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.registerUser(registeruserdto));
+    @PostMapping("/register/request-otp")
+    public ResponseEntity<String> requestOtp(@Valid @RequestBody registeruserDto registeruserdto) {
+        authService.requestRegistrationOtp(registeruserdto);
+        return ResponseEntity.ok("OTP sent to email. Valid for 15 minutes.");
+    }
+
+    @PostMapping("/register/verify-otp")
+    public ResponseEntity<showuserDto> verifyOtp(@Valid @RequestBody verifyOtpDto verifyotpdto) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.verifyRegistrationOtp(verifyotpdto));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<loginResponseDto> login(@Valid @RequestBody loginDto logindto){
+    public ResponseEntity<loginResponseDto> login(@Valid @RequestBody loginDto logindto) {
         return ResponseEntity.status(HttpStatus.OK).body(authService.loginUser(logindto));
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(@RequestHeader(value = "Authorization", required = false) String authHeader){
+    public ResponseEntity<Void> logout(@RequestHeader(value = "Authorization", required = false) String authHeader) {
         authService.logout(authHeader);
         return ResponseEntity.ok().build();
     }
