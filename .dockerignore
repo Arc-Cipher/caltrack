@@ -1,0 +1,14 @@
+target
+.git
+.idea
+.vscode
+.github
+.mvn/wrapper/maven-wrapper.jar
+
+# Never bake secrets into an image
+.env
+.env.*
+!.env.example
+!.env.docker.example
+
+*.md

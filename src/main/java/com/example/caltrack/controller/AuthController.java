@@ -2,6 +2,7 @@ package com.example.caltrack.controller;
 
 import com.example.caltrack.dto.*;
 import com.example.caltrack.services.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -15,9 +16,10 @@ public class AuthController {
     private final AuthService authService;
 
     @PostMapping("/register/request-otp")
-    public ResponseEntity<String> requestOtp(@Valid @RequestBody registeruserDto registeruserdto) {
-        authService.requestRegistrationOtp(registeruserdto);
-        return ResponseEntity.ok("OTP sent to email. Valid for 15 minutes.");
+    public ResponseEntity<String> requestOtp(@Valid @RequestBody registeruserDto registeruserdto,
+                                             HttpServletRequest request) {
+        authService.requestRegistrationOtp(registeruserdto, request.getRemoteAddr());
+        return ResponseEntity.ok("OTP will be sent to your email shortly. Valid for 15 minutes.");
     }
 
     @PostMapping("/register/verify-otp")
@@ -26,8 +28,9 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<loginResponseDto> login(@Valid @RequestBody loginDto logindto) {
-        return ResponseEntity.status(HttpStatus.OK).body(authService.loginUser(logindto));
+    public ResponseEntity<loginResponseDto> login(@Valid @RequestBody loginDto logindto,
+                                                  HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.OK).body(authService.loginUser(logindto, request.getRemoteAddr()));
     }
 
     @PostMapping("/logout")

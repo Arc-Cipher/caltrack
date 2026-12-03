@@ -9,6 +9,7 @@ target/
 .env.*
 !.env.example
 *.env
+!.env.docker.example
 
 ### STS ###
 .apt_generated
@@ -37,3 +38,4 @@ build/
 
 ### VS Code ###
 .vscode/
+

@@ -1,7 +1,6 @@
 package com.example.caltrack.security;
 
 import com.example.caltrack.entity.UserEntity;
-import com.example.caltrack.exception.UserNotFoundException;
 import com.example.caltrack.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.User;
@@ -31,11 +30,11 @@ public class CustomUserDetailsService implements UserDetailsService {
     private UserEntity findByUsernameOrEmail(String identifier) {
         if (identifier.contains("@")) {
             return userRepository.findByEmailIgnoreCase(identifier.toLowerCase())
-                    .orElseThrow(() -> new UserNotFoundException("User not found with email: " + identifier));
+                    .orElseThrow(() -> new UsernameNotFoundException("User not found"));
         }
 
         return userRepository.findById(identifier)
                 .orElseGet(() -> userRepository.findByEmailIgnoreCase(identifier.toLowerCase())
-                        .orElseThrow(() -> new UserNotFoundException("User not found with username: " + identifier)));
+                        .orElseThrow(() -> new UsernameNotFoundException("User not found")));
     }
 }

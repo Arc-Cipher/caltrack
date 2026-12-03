@@ -183,11 +183,12 @@ public class FoodlogService {
             throw new ResourceNotFoundException("Food item not found on USDA with FDC ID: " + fdcId);
         }
 
-        // Match exact FDC ID if possible, otherwise fallback to top result
+        // Only accept an exact FDC ID match, never a guess
         UsdaSearchResponse.UsdaFoodItem usdaItem = response.foods().stream()
                 .filter(item -> fdcId.equals(item.fdcId()))
                 .findFirst()
-                .orElse(response.foods().get(0));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Food not found on USDA with FDC ID: " + fdcId));
 
         FoodItemEntity newItem = toFoodItemEntity(usdaItem);
         return foodItemRepository.save(newItem);

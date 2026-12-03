@@ -45,7 +45,7 @@ public class CustomMealsController {
     public ResponseEntity<CustomMealResponseDto> updateMeal(
             Principal principal,
             @PathVariable Long id,
-            @RequestBody CreateCustomMealDto dto) {
+            @Valid @RequestBody CreateCustomMealDto dto) {
         CustomMealResponseDto updatedMeal = customMealService.updateCustomMeal(id, dto, principal.getName());
         return ResponseEntity.ok(updatedMeal);
     }
