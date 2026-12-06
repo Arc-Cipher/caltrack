@@ -36,8 +36,7 @@ public class ProfileService {
     }
 
     @Caching(
-            put = { @CachePut(value = "userProfile", key = "#username") },
-            evict = { @CacheEvict(value = "dailySummary", allEntries = true) }
+            put = { @CachePut(value = "userProfile", key = "#username") }
     )
     @Transactional
     public ProfileResponseDto updateProfilePut(String username, ProfileUpdateDto dto) {
@@ -57,8 +56,7 @@ public class ProfileService {
     }
 
     @Caching(
-            put = { @CachePut(value = "userProfile", key = "#username") },
-            evict = { @CacheEvict(value = "dailySummary", allEntries = true) }
+            put = { @CachePut(value = "userProfile", key = "#username") }
     )
     @Transactional
     public ProfileResponseDto updateProfilePatch(String username, ProfileUpdateDto dto) {
@@ -117,7 +115,6 @@ public class ProfileService {
 
     @Caching(evict = {
             @CacheEvict(value = "userProfile", key = "#username"),
-            @CacheEvict(value = "dailySummary", allEntries = true)
     })
     @Transactional
     public void deleteUser(String username) {

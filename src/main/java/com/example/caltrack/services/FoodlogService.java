@@ -4,23 +4,28 @@ import com.example.caltrack.dto.*;
 import com.example.caltrack.entity.CustomMealsEntity;
 import com.example.caltrack.entity.FoodItemEntity;
 import com.example.caltrack.entity.FoodLogEntity;
-import com.example.caltrack.entity.ProfileEntity;
 import com.example.caltrack.entity.UserEntity;
+import com.example.caltrack.exception.ExternalServiceException;
 import com.example.caltrack.exception.ResourceNotFoundException;
 import com.example.caltrack.exception.UnauthorizedAccessException;
 import com.example.caltrack.exception.UserNotFoundException;
 import com.example.caltrack.repository.CustomMealRepository;
 import com.example.caltrack.repository.FoodItemRepository;
 import com.example.caltrack.repository.FoodlogRepository;
-import com.example.caltrack.repository.ProfileRepository;
 import com.example.caltrack.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import lombok.extern.slf4j.Slf4j;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.RestClientException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,17 +39,20 @@ import java.util.List;
  *   2. A user-created CustomMealsEntity.
  * Both sources store macros per 100g, so both are scaled the same way once resolved.
  */
+@Slf4j
 @RequiredArgsConstructor
 @Service
 public class FoodlogService {
 
     private static final double USDA_BASE_SERVING_GRAMS = 100.0;
 
-    private final ProfileRepository profileRepository;
     private final FoodlogRepository foodlogRepository;
     private final FoodItemRepository foodItemRepository;
     private final UserRepository userRepository;
     private final CustomMealRepository customMealRepository;
+    private final CacheManager cacheManager;
+    private final ProfileService profileService;
+    private final DailyTotalsService dailyTotalsService;
 
     @Value("${usda.api.key}")
     private String apiKey;
@@ -52,46 +60,53 @@ public class FoodlogService {
     @Value("${usda.api.url}")
     private String apiUrl;
 
-    private final RestClient restClient = RestClient.create();
+    private final RestClient restClient = buildRestClient();
+
+    private static RestClient buildRestClient() {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        return RestClient.builder().requestFactory(factory).build();
+    }
+
+    private UsdaSearchResponse callUsda(String uriTemplate, Object... uriVariables) {
+        try {
+            return restClient.get()
+                    .uri(uriTemplate, uriVariables)
+                    .retrieve()
+                    .body(UsdaSearchResponse.class);
+        } catch (RestClientException e) {
+            // Log only the exception type: connection errors include the full URL, and that contains your API key
+            log.warn("USDA request failed: {}", e.getClass().getSimpleName());
+            throw new ExternalServiceException("The food database is temporarily unavailable. Please try again shortly.");
+        }
+    }
 
     // ------------------------------------------------------------------
     // Daily summary
     // ------------------------------------------------------------------
 
-    @Cacheable(value = "dailySummary", key = "#username + ':' + #date")
-    @Transactional
     public DailySummaryDto getDailySummary(String username, LocalDate date) {
-        LocalDateTime startOfDay = date.atStartOfDay();
-        LocalDateTime endOfDay = date.atTime(LocalTime.MAX);
+        Integer target = profileService.getProfile(username).getTargetCalories();
+        int targetCalories = (target != null) ? target : 0;
 
-        ProfileEntity profile = profileRepository.findById(username)
-                .orElseThrow(() -> new ResourceNotFoundException("Profile not found for user: " + username));
+        DailyTotalsDto totals = dailyTotalsService.getTotals(username, date);
 
-        int targetCalories = (profile.getTargetCalories() != null) ? profile.getTargetCalories() : 0;
-
-        DailyTotalsProjection totals = foodlogRepository.getDailyTotals(username, startOfDay, endOfDay);
-
-        double consumedCalories = valueOrZero(totals != null ? totals.getConsumedCalories() : null);
-        double totalProtein     = valueOrZero(totals != null ? totals.getTotalProtein() : null);
-        double totalCarbs       = valueOrZero(totals != null ? totals.getTotalCarbs() : null);
-        double totalFat         = valueOrZero(totals != null ? totals.getTotalFat() : null);
-
-        double remainingCalories = targetCalories - consumedCalories;
+        double remainingCalories = targetCalories - totals.getConsumedCalories();
 
         return DailySummaryDto.builder()
                 .date(date)
                 .targetCalories(targetCalories)
-                .consumedCalories(roundToOneDecimal(consumedCalories))
+                .consumedCalories(roundToOneDecimal(totals.getConsumedCalories()))
                 .remainingCalories(roundToOneDecimal(remainingCalories))
-                .totalProteinGrams(roundToOneDecimal(totalProtein))
-                .totalCarbsGrams(roundToOneDecimal(totalCarbs))
-                .totalFatGrams(roundToOneDecimal(totalFat))
+                .totalProteinGrams(roundToOneDecimal(totals.getTotalProteinGrams()))
+                .totalCarbsGrams(roundToOneDecimal(totals.getTotalCarbsGrams()))
+                .totalFatGrams(roundToOneDecimal(totals.getTotalFatGrams()))
                 .build();
     }
 
-    private double valueOrZero(Double value) {
-        return value != null ? value : 0.0;
-    }
 
     private double roundToOneDecimal(double value) {
         return Math.round(value * 10.0) / 10.0;
@@ -101,7 +116,7 @@ public class FoodlogService {
     // Create food log (catalog OR custom meal)
     // ------------------------------------------------------------------
 
-    @CacheEvict(value = "dailySummary", allEntries = true)
+    @CacheEvict(value = "dailyTotals", key = "#username + ':' + T(java.time.LocalDate).now()")
     @Transactional
     public foodlogresponsedto createFoodLog(createfoodlogdto dto, String username) {
         UserEntity user = userRepository.findById(username)
@@ -174,10 +189,8 @@ public class FoodlogService {
 
     // Direct USDA lookup by FDC ID fallback
     private FoodItemEntity fetchAndSaveByFdcId(Long fdcId) {
-        UsdaSearchResponse response = restClient.get()
-                .uri(apiUrl + "?query={query}&pageSize=10&api_key={apiKey}", fdcId.toString(), apiKey)
-                .retrieve()
-                .body(UsdaSearchResponse.class);
+        UsdaSearchResponse response = callUsda(
+                apiUrl + "?query={query}&pageSize=10&api_key={apiKey}", fdcId.toString(), apiKey);
 
         if (response == null || response.foods() == null || response.foods().isEmpty()) {
             throw new ResourceNotFoundException("Food item not found on USDA with FDC ID: " + fdcId);
@@ -196,10 +209,8 @@ public class FoodlogService {
 
     // Text-query USDA lookup fallback
     private FoodItemEntity fetchAndSaveFromUsda(String query) {
-        UsdaSearchResponse response = restClient.get()
-                .uri(apiUrl + "?query={query}&pageSize=1&api_key={apiKey}", query, apiKey)
-                .retrieve()
-                .body(UsdaSearchResponse.class);
+        UsdaSearchResponse response = callUsda(
+                apiUrl + "?query={query}&pageSize=1&api_key={apiKey}", query, apiKey);
 
         if (response == null || response.foods() == null || response.foods().isEmpty()) {
             throw new ResourceNotFoundException("Food not found on USDA: " + query);
@@ -229,7 +240,6 @@ public class FoodlogService {
                 .toList();
     }
 
-    @CacheEvict(value = "dailySummary", allEntries = true)
     @Transactional
     public foodlogresponsedto deleteuserlog(String username, Long id) {
         FoodLogEntity log = foodlogRepository.findById(id)
@@ -241,6 +251,10 @@ public class FoodlogService {
 
         foodlogresponsedto dto = mapToDto(log);
         foodlogRepository.delete(log);
+        Cache summaryCache = cacheManager.getCache("dailyTotals");
+        if (summaryCache != null) {
+            summaryCache.evict(username + ":" + log.getDateTime().toLocalDate());
+        }
         return dto;
     }
 
@@ -257,10 +271,8 @@ public class FoodlogService {
                     .toList();
         }
 
-        UsdaSearchResponse response = restClient.get()
-                .uri(apiUrl + "?query={query}&pageSize=10&api_key={apiKey}", query, apiKey)
-                .retrieve()
-                .body(UsdaSearchResponse.class);
+        UsdaSearchResponse response = callUsda(
+                apiUrl + "?query={query}&pageSize=10&api_key={apiKey}", query, apiKey);
 
         if (response == null || response.foods() == null || response.foods().isEmpty()) {
             return List.of();

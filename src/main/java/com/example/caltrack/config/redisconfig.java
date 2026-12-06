@@ -31,6 +31,10 @@ public class redisconfig {
 
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(cacheConfig)
+                // Profile changes rarely and every update rewrites it via @CachePut
+                .withCacheConfiguration("userProfile", cacheConfig.entryTtl(Duration.ofHours(12)))
+                // Per-user, per-day food totals; a new or deleted log evicts the day's key
+                .withCacheConfiguration("dailyTotals", cacheConfig.entryTtl(Duration.ofHours(6)))
                 .build();
     }
 }
