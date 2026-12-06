@@ -35,6 +35,7 @@ public class redisconfig {
                 .withCacheConfiguration("userProfile", cacheConfig.entryTtl(Duration.ofHours(12)))
                 // Per-user, per-day food totals; a new or deleted log evicts the day's key
                 .withCacheConfiguration("dailyTotals", cacheConfig.entryTtl(Duration.ofHours(6)))
+                .withCacheConfiguration("foodSearch", cacheConfig.entryTtl(Duration.ofHours(24)))
                 .build();
     }
 }

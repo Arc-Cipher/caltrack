@@ -5,6 +5,7 @@ import com.example.caltrack.dto.FoodSearchDto;
 import com.example.caltrack.dto.createfoodlogdto;
 import com.example.caltrack.dto.foodlogresponsedto;
 import com.example.caltrack.services.FoodlogService;
+import com.example.caltrack.services.RateLimitService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -22,6 +24,7 @@ import java.util.List;
 public class FoodlogController {
 
     private final FoodlogService foodLogService;
+    private final RateLimitService rateLimitService;
 
     @GetMapping("/summary")
     public ResponseEntity<DailySummaryDto> getDailySummary(
@@ -34,7 +37,9 @@ public class FoodlogController {
     }
 
     @GetMapping("/search")
-    public ResponseEntity<List<FoodSearchDto>> searchFoods(@RequestParam("q") String query) {
+    public ResponseEntity<List<FoodSearchDto>> searchFoods(Principal principal,
+                                                           @RequestParam("q") String query) {
+        rateLimitService.check("search:" + principal.getName(), 20, Duration.ofMinutes(1));
         return ResponseEntity.ok(foodLogService.searchFoods(query));
     }
 

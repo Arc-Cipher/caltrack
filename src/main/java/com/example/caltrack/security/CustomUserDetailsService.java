@@ -1,7 +1,7 @@
 package com.example.caltrack.security;
 
-import com.example.caltrack.entity.UserEntity;
 import com.example.caltrack.repository.UserRepository;
+import com.example.caltrack.repository.UserRepository.UserCredentials;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -18,7 +18,7 @@ public class CustomUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String identifier) throws UsernameNotFoundException {
         String trimmed = identifier == null ? "" : identifier.trim();
-        UserEntity user = findByUsernameOrEmail(trimmed);
+        UserCredentials user = findByUsernameOrEmail(trimmed);
 
         return User.builder()
                 .username(user.getUsername())
@@ -27,14 +27,14 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .build();
     }
 
-    private UserEntity findByUsernameOrEmail(String identifier) {
+    private UserCredentials findByUsernameOrEmail(String identifier) {
         if (identifier.contains("@")) {
-            return userRepository.findByEmailIgnoreCase(identifier.toLowerCase())
+            return userRepository.findCredentialsByEmail(identifier.toLowerCase())
                     .orElseThrow(() -> new UsernameNotFoundException("User not found"));
         }
 
-        return userRepository.findById(identifier)
-                .orElseGet(() -> userRepository.findByEmailIgnoreCase(identifier.toLowerCase())
-                        .orElseThrow(() -> new UsernameNotFoundException("User not found")));
+        return userRepository.findCredentialsByUsername(identifier.toLowerCase())
+                .or(() -> userRepository.findCredentialsByEmail(identifier.toLowerCase()))
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 }

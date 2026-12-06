@@ -9,6 +9,7 @@ import com.example.caltrack.exception.UserNotFoundException;
 import com.example.caltrack.repository.CustomMealRepository;
 import com.example.caltrack.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,9 +22,12 @@ public class CustomMealService {
     private final CustomMealRepository customMealRepository;
     private final UserRepository userRepository;
 
+    @Transactional
     public CustomMealResponseDto createCustomMeal(CreateCustomMealDto dto, String username) {
-        UserEntity user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new UserNotFoundException("User not found: " + username));
+        if (!userRepository.existsById(username)) {
+            throw new UserNotFoundException("User not found: " + username);
+        }
+        UserEntity user = userRepository.getReferenceById(username);
 
         CustomMealsEntity entity = new CustomMealsEntity();
         entity.setName(dto.getName());
@@ -37,6 +41,7 @@ public class CustomMealService {
         return mapToResponseDto(savedEntity);
     }
 
+    @Transactional(readOnly = true)
     public List<CustomMealResponseDto> getAllCustomMeals(String username) {
         return customMealRepository.findByUserUsername(username)
                 .stream()
@@ -44,6 +49,7 @@ public class CustomMealService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public CustomMealResponseDto getCustomMealById(Long id, String username) {
         CustomMealsEntity meal = customMealRepository.findByIdAndUserUsername(id, username)
                 .orElseThrow(() -> new ResourceNotFoundException("Meal not found or unauthorized access for ID: " + id));
@@ -51,6 +57,7 @@ public class CustomMealService {
         return mapToResponseDto(meal);
     }
 
+    @Transactional
     public CustomMealResponseDto updateCustomMeal(Long id, CreateCustomMealDto dto, String username) {
         CustomMealsEntity meal = customMealRepository.findByIdAndUserUsername(id, username)
                 .orElseThrow(() -> new ResourceNotFoundException("Meal not found or unauthorized access for ID: " + id));
@@ -65,6 +72,7 @@ public class CustomMealService {
         return mapToResponseDto(updatedEntity);
     }
 
+    @Transactional
     public void deleteCustomMeal(Long id, String username) {
         CustomMealsEntity meal = customMealRepository.findByIdAndUserUsername(id, username)
                 .orElseThrow(() -> new ResourceNotFoundException("Meal not found or unauthorized access for ID: " + id));

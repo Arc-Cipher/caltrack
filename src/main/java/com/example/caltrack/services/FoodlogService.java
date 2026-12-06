@@ -7,13 +7,12 @@ import com.example.caltrack.entity.FoodLogEntity;
 import com.example.caltrack.entity.UserEntity;
 import com.example.caltrack.exception.ExternalServiceException;
 import com.example.caltrack.exception.ResourceNotFoundException;
-import com.example.caltrack.exception.UnauthorizedAccessException;
 import com.example.caltrack.exception.UserNotFoundException;
 import com.example.caltrack.repository.CustomMealRepository;
 import com.example.caltrack.repository.FoodItemRepository;
 import com.example.caltrack.repository.FoodlogRepository;
 import com.example.caltrack.repository.UserRepository;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +25,15 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClientException;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -53,6 +61,9 @@ public class FoodlogService {
     private final CacheManager cacheManager;
     private final ProfileService profileService;
     private final DailyTotalsService dailyTotalsService;
+
+    private static final int MAX_SEARCH_RESULTS = 25;
+    private static final int ENOUGH_LOCAL_RESULTS = 10;
 
     @Value("${usda.api.key}")
     private String apiKey;
@@ -119,8 +130,10 @@ public class FoodlogService {
     @CacheEvict(value = "dailyTotals", key = "#username + ':' + T(java.time.LocalDate).now()")
     @Transactional
     public foodlogresponsedto createFoodLog(createfoodlogdto dto, String username) {
-        UserEntity user = userRepository.findById(username)
-                .orElseThrow(() -> new UserNotFoundException("User not found: " + username));
+        if (!userRepository.existsById(username)) {
+            throw new UserNotFoundException("User not found: " + username);
+        }
+        UserEntity user = userRepository.getReferenceById(username);
 
         validateSingleSource(dto);
 
@@ -224,7 +237,7 @@ public class FoodlogService {
     // ------------------------------------------------------------------
     // Read / delete
     // ------------------------------------------------------------------
-
+    @Transactional(readOnly = true)
     public List<foodlogresponsedto> showuserlog(String username, LocalDate date) {
         if (!userRepository.existsById(username)) {
             throw new UserNotFoundException("User not found: " + username);
@@ -242,12 +255,8 @@ public class FoodlogService {
 
     @Transactional
     public foodlogresponsedto deleteuserlog(String username, Long id) {
-        FoodLogEntity log = foodlogRepository.findById(id)
+        FoodLogEntity log = foodlogRepository.findByIdAndUserUsername(id, username)
                 .orElseThrow(() -> new ResourceNotFoundException("Food log not found with ID: " + id));
-
-        if (!log.getUser().getUsername().equalsIgnoreCase(username)) {
-            throw new UnauthorizedAccessException("Unauthorized: User " + username + " does not own log ID " + id);
-        }
 
         foodlogresponsedto dto = mapToDto(log);
         foodlogRepository.delete(log);
@@ -262,33 +271,46 @@ public class FoodlogService {
     // Search (catalog only — custom meals aren't searched, they're picked from the user's own list)
     // ------------------------------------------------------------------
 
-    public List<FoodSearchDto> searchFoods(String query) {
-        List<FoodItemEntity> localResults = foodItemRepository.findByNameContainingIgnoreCase(query);
+    @Cacheable(value = "foodSearch", key = "#rawQuery == null ? '' : #rawQuery.trim().toLowerCase()")
+    public List<FoodSearchDto> searchFoods(String rawQuery) {
+        String query = (rawQuery == null) ? "" : rawQuery.trim();
+        if (query.length() < 2 || query.length() > 100) {
+            throw new IllegalArgumentException("Search text must be between 2 and 100 characters.");
+        }
 
-        if (!localResults.isEmpty()) {
-            return localResults.stream()
-                    .map(this::mapToSearchDto)
-                    .toList();
+        Pageable page = PageRequest.of(0, MAX_SEARCH_RESULTS, Sort.by("name"));
+        List<FoodItemEntity> localResults = foodItemRepository.findByNameContainingIgnoreCase(query, page);
+
+        // Plenty of local matches: no need to spend a USDA request
+        if (localResults.size() >= ENOUGH_LOCAL_RESULTS) {
+            return toSearchDtos(localResults);
         }
 
         UsdaSearchResponse response = callUsda(
-                apiUrl + "?query={query}&pageSize=10&api_key={apiKey}", query, apiKey);
+                apiUrl + "?query={query}&pageSize=" + MAX_SEARCH_RESULTS + "&api_key={apiKey}", query, apiKey);
 
-        if (response == null || response.foods() == null || response.foods().isEmpty()) {
-            return List.of();
+        List<FoodItemEntity> fromUsda = List.of();
+        if (response != null && response.foods() != null) {
+            List<FoodItemEntity> toSave = response.foods().stream()
+                    .filter(item -> item.fdcId() != null)
+                    .map(this::toFoodItemEntity)
+                    .toList();
+            fromUsda = foodItemRepository.saveAll(toSave);
         }
 
-        // Write-through cache: persist USDA search results locally so subsequent logs/searches hit DB directly
-        List<FoodItemEntity> entitiesToSave = response.foods().stream()
-                .filter(item -> item.fdcId() != null)
-                .map(this::toFoodItemEntity)
-                .toList();
+        // USDA's results first (best relevance), then extra local matches, without duplicates
+        Map<Long, FoodItemEntity> merged = new LinkedHashMap<>();
+        fromUsda.forEach(item -> merged.putIfAbsent(item.getFdcId(), item));
+        localResults.forEach(item -> merged.putIfAbsent(item.getFdcId(), item));
 
-        List<FoodItemEntity> savedEntities = foodItemRepository.saveAll(entitiesToSave);
+        return toSearchDtos(merged.values().stream().limit(MAX_SEARCH_RESULTS).toList());
+    }
 
-        return savedEntities.stream()
+    // Must be a plain ArrayList: Redis can't rebuild the immutable list that .toList() returns
+    private List<FoodSearchDto> toSearchDtos(Collection<FoodItemEntity> items) {
+        return items.stream()
                 .map(this::mapToSearchDto)
-                .toList();
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     // ------------------------------------------------------------------

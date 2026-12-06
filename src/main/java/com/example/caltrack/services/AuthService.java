@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -66,13 +67,13 @@ public class AuthService {
     public void requestRegistrationOtp(registeruserDto dto, String clientIp) {
         enforceIpLimit(clientIp);
 
-        String normalizedUsername = dto.getUsername().trim();
-        String normalizedEmail = dto.getEmail().trim().toLowerCase();
+        String normalizedUsername = dto.getUsername().trim().toLowerCase();
+        String normalizedEmail = dto.getEmail().trim();
 
         if (userRepository.existsByUsername(normalizedUsername)) {
             throw new UserAlreadyExistsException("Username already taken: " + normalizedUsername);
         }
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+        if (userRepository.existsByEmail(normalizedEmail)) {
             throw new UserAlreadyExistsException("Email already registered: " + normalizedEmail);
         }
 

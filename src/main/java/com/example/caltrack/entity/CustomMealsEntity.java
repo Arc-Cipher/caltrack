@@ -1,10 +1,12 @@
 package com.example.caltrack.entity;
 
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 
 @Entity
-@Data
+@Getter
+@Setter
 @Table(name="custom_meals")
 public class CustomMealsEntity {
     @Id

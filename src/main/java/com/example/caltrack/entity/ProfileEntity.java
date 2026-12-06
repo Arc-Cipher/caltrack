@@ -1,12 +1,14 @@
 package com.example.caltrack.entity;
 
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
 
 // ProfileEntity.java
 @Entity
 @Table(name = "profiles")
-@Data
+@Getter
+@Setter
 public class ProfileEntity {
     @Id
     private String username;

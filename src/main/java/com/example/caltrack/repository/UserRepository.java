@@ -17,4 +17,14 @@ public interface UserRepository extends JpaRepository<UserEntity, String> {
     boolean existsByEmailIgnoreCase(String email);
 
     Optional<UserEntity> findByEmailIgnoreCase(String email);
+
+    Optional<UserCredentials> findCredentialsByUsername(String username);
+    Optional<UserCredentials> findCredentialsByEmailIgnoreCase(String email);
+    Optional<UserCredentials> findCredentialsByEmail(String email);
+
+    /** Just the two columns login needs, so the profile isn't loaded as well. */
+    interface UserCredentials {
+        String getUsername();
+        String getPassword();
+    }
 }

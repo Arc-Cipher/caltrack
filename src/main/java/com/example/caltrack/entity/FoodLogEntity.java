@@ -1,12 +1,15 @@
 package com.example.caltrack.entity;
 
 import jakarta.persistence.*;
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "food_logs")
-@Data
+@Getter
+@Setter
 public class FoodLogEntity {
 
     @Id
