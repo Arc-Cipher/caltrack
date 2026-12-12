@@ -6,6 +6,8 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+import java.time.LocalDate;
+
 @Data
 public class createfoodlogdto {
 
@@ -22,4 +24,6 @@ public class createfoodlogdto {
 
     @NotNull(message = "Meal type is required")
     private MealType mealType;   // BREAKFAST, LUNCH, DINNER, SNACK
+
+    private LocalDate logDate;   // optional, yyyy-MM-dd, the client's calendar day
 }

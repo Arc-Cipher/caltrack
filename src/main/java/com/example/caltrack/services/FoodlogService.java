@@ -127,8 +127,8 @@ public class FoodlogService {
     // Create food log (catalog OR custom meal)
     // ------------------------------------------------------------------
 
-    @CacheEvict(value = "dailyTotals", key = "#username + ':' + T(java.time.LocalDate).now()")
-    @Transactional
+    @CacheEvict(value = "dailyTotals",
+            key = "#username + ':' + (#dto.logDate != null ? #dto.logDate : T(java.time.LocalDate).now())")    @Transactional
     public foodlogresponsedto createFoodLog(createfoodlogdto dto, String username) {
         if (!userRepository.existsById(username)) {
             throw new UserNotFoundException("User not found: " + username);
@@ -143,7 +143,12 @@ public class FoodlogService {
         log.setUser(user);
         log.setAmount(dto.getAmount());
         log.setMealType(dto.getMealType());
-        log.setDateTime(LocalDateTime.now());
+        LocalDate today = LocalDate.now();
+        LocalDate day = (dto.getLogDate() != null) ? dto.getLogDate() : today;
+        if (day.isAfter(today.plusDays(1)) || day.isBefore(today.minusYears(1))) {
+            throw new IllegalArgumentException("Invalid log date");  // use the exception your handler maps to 400
+        }
+        log.setDateTime(day.atTime(LocalTime.now()));
 
         if (dto.getCustomMealId() != null) {
             applyCustomMealSource(log, dto.getCustomMealId(), username, multiplier);
